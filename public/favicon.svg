@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="算法入门">
+  <defs>
+    <linearGradient id="bg" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1e40af"/>
+      <stop offset=".55" stop-color="#2563eb"/>
+      <stop offset="1" stop-color="#60a5fa"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#bg)"/>
+  <path d="M25.5 16.5c-5 0-7.3 2.8-7.3 7.1v3.2c0 2.9-1.6 4.5-4.2 4.5v1.4c2.6 0 4.2 1.6 4.2 4.5v3.2c0 4.3 2.3 7.1 7.3 7.1" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/>
+  <path d="M38.5 16.5c5 0 7.3 2.8 7.3 7.1v3.2c0 2.9 1.6 4.5 4.2 4.5v1.4c-2.6 0-4.2 1.6-4.2 4.5v3.2c0 4.3-2.3 7.1-7.3 7.1" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/>
+  <path d="M32 25.2l1.55 4.85L38.4 31.6l-4.85 1.55L32 38l-1.55-4.85L25.6 31.6l4.85-1.55L32 25.2z" fill="#bfdbfe"/>
+</svg>

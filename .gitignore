@@ -1,0 +1,23 @@
+# 本地测试 / 截图 / 临时文件
+.preview/
+
+# C++ 构建产物
+*.exe
+*.o
+*.obj
+*.pdb
+*.ilk
+build/
+out/
+dist/
+
+# 日志
+*.log
+
+# 编辑器与系统文件
+.vscode/
+.idea/
+.vs/
+.DS_Store
+Thumbs.db
+desktop.ini

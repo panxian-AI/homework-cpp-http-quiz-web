@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f9ff">
+  <meta name="description" content="算法入门随机练习：五道力扣简单算法与 C++ 通识单选题，作答后即时评分并回顾解析。">
+  <title>开始答题 · 算法入门</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/quiz.js" defer></script>
+</head>
+<body class="quiz-page">
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <div class="ambient ambient--quiz" aria-hidden="true">
+    <span class="orb orb--one"></span>
+    <span class="orb orb--two"></span>
+    <span class="grid-field"></span>
+  </div>
+
+  <header class="site-header quiz-header">
+    <a class="brand" href="/" aria-label="算法研习室首页">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
+          <path d="M9.2 3.8c-2.2 0-3.2 1.2-3.2 3.2v2.1c0 1.6-.8 2.5-2.3 2.9 1.5.4 2.3 1.3 2.3 2.9V17c0 2 1 3.2 3.2 3.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path>
+          <path d="M14.8 3.8c2.2 0 3.2 1.2 3.2 3.2v2.1c0 1.6.8 2.5 2.3 2.9-1.5.4-2.3 1.3-2.3 2.9V17c0 2-1 3.2-3.2 3.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path>
+          <path d="M12 9.4l.9 2.6 2.7.9-2.7.9-.9 2.6-.9-2.6-2.7-.9 2.7-.9.9-2.6z" fill="#bfdbfe"></path>
+        </svg>
+      </span>
+      <span class="brand-copy">
+        <strong>算法研习室</strong>
+        <small>ALGO ATELIER</small>
+      </span>
+    </a>
+    <a class="quiet-link" href="/">返回首页</a>
+  </header>
+
+  <noscript>
+    <div class="noscript-note">这个答题页面需要 JavaScript 才能随机抽题和判分，请启用后刷新。</div>
+  </noscript>
+
+  <main class="quiz-main" id="main">
+    <section class="state-view" id="loadingView" aria-labelledby="loadingTitle" aria-live="polite">
+      <div class="loading-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+      <p class="eyebrow">PREPARING YOUR SET</p>
+      <h1 id="loadingTitle">正在翻开题库…</h1>
+      <p class="state-description">为你随机抽取 5 道入门题目。</p>
+    </section>
+
+    <section class="state-view" id="errorView" aria-labelledby="errorTitle" hidden>
+      <span class="error-mark" aria-hidden="true">!</span>
+      <p class="eyebrow">CONNECTION LOST</p>
+      <h1 id="errorTitle">题目暂时没有送达</h1>
+      <p class="state-description" id="errorMessage">请检查 C++ 答题服务是否正在运行，然后再试一次。</p>
+      <div class="state-actions">
+        <button class="button button--primary" id="reloadQuiz" type="button">重新加载</button>
+        <a class="button button--secondary" href="/">返回首页</a>
+      </div>
+    </section>
+
+    <section class="quiz-view" id="quizView" aria-labelledby="quizPageTitle" hidden>
+      <header class="quiz-intro">
+        <div>
+          <p class="eyebrow">RANDOM SET · 5 QUESTIONS</p>
+          <h1 id="quizPageTitle">先把思路走一遍。</h1>
+        </div>
+        <div class="quiz-counter" aria-hidden="true">
+          <span id="currentQuestionNumber">01</span>
+          <small>/ 05</small>
+        </div>
+      </header>
+
+      <div class="quiz-progress-row">
+        <div
+          class="quiz-progress"
+          id="quizProgress"
+          role="progressbar"
+          aria-label="已作答题目数"
+          aria-valuemin="0"
+          aria-valuemax="5"
+          aria-valuenow="0"
+        >
+          <span class="quiz-progress-fill" id="progressFill"></span>
+        </div>
+        <span class="answered-text" id="answeredText" aria-live="polite">已作答 0 / 5</span>
+      </div>
+
+      <article class="question-card" id="questionCard" aria-labelledby="questionTitle">
+        <div class="question-top">
+          <div class="question-tags" id="questionTags"></div>
+          <span class="question-mode">单选题</span>
+        </div>
+
+        <h2 class="question-title" id="questionTitle" tabindex="-1">题目加载中</h2>
+        <p class="question-prompt" id="questionPrompt"></p>
+        <pre class="question-code" id="questionCodeBlock" hidden><code id="questionCode"></code></pre>
+
+        <div class="options-list" id="optionsList" role="radiogroup" aria-labelledby="questionTitle"></div>
+
+        <footer class="question-actions">
+          <button class="button button--ghost" id="prevButton" type="button">
+            <span aria-hidden="true">←</span>
+            上一题
+          </button>
+          <div class="question-actions-right">
+            <span class="action-hint" id="actionHint" aria-live="polite"></span>
+            <button class="button button--primary" id="nextButton" type="button">
+              <span id="nextButtonLabel">下一题</span>
+              <span class="button-arrow" id="nextButtonArrow" aria-hidden="true">→</span>
+            </button>
+          </div>
+        </footer>
+      </article>
+
+      <p class="quiz-tip">选择最合适的一项 · 提交后可以回看每一道题的答案和解析</p>
+    </section>
+
+    <section class="result-view" id="resultView" aria-labelledby="resultTitle" hidden>
+      <div class="result-hero">
+        <div class="result-copy">
+          <p class="eyebrow">QUIZ COMPLETE · KEEP THINKING</p>
+          <h1 id="resultTitle" tabindex="-1">这一轮，收进记忆里了。</h1>
+          <p class="result-message" id="resultMessage"></p>
+          <div class="result-actions">
+            <button class="button button--primary" id="restartButton" type="button">
+              再来一组
+              <span class="button-arrow" aria-hidden="true">↻</span>
+            </button>
+            <a class="button button--secondary" href="/">返回首页</a>
+          </div>
+        </div>
+
+        <div class="score-area">
+          <div class="score-ring" id="scoreRing" role="img" aria-label="本次得分">
+            <svg viewBox="0 0 120 120" aria-hidden="true" focusable="false">
+              <defs>
+                <linearGradient id="scoreGradient" x1="12" y1="16" x2="108" y2="104" gradientUnits="userSpaceOnUse">
+                  <stop offset="0" stop-color="#60a5fa"></stop>
+                  <stop offset=".55" stop-color="#2563eb"></stop>
+                  <stop offset="1" stop-color="#1e40af"></stop>
+                </linearGradient>
+              </defs>
+              <circle class="score-track" cx="60" cy="60" r="52"></circle>
+              <circle class="score-progress" id="scoreProgress" cx="60" cy="60" r="52"></circle>
+            </svg>
+            <div class="score-center">
+              <strong id="scoreValue">0</strong>
+              <span>/ 5</span>
+            </div>
+          </div>
+          <p class="score-caption">本次得分</p>
+        </div>
+      </div>
+
+      <div class="result-stats" aria-label="本次答题统计">
+        <div class="result-stat">
+          <span class="stat-label">答对</span>
+          <p><strong id="correctStat">0</strong><span class="stat-unit">题</span></p>
+        </div>
+        <div class="result-stat">
+          <span class="stat-label">答错</span>
+          <p><strong id="wrongStat">0</strong><span class="stat-unit">题</span></p>
+        </div>
+        <div class="result-stat">
+          <span class="stat-label">正确率</span>
+          <p><strong id="accuracyStat">0</strong><span class="stat-unit">%</span></p>
+        </div>
+      </div>
+
+      <section class="review-section" aria-labelledby="reviewTitle">
+        <header class="review-header">
+          <div>
+            <p class="eyebrow">REVIEW</p>
+            <h2 id="reviewTitle">一起回头看看</h2>
+          </div>
+        </header>
+        <div class="review-list" id="reviewList"></div>
+      </section>
+    </section>
+  </main>
+
+  <footer class="site-footer quiz-footer">
+    <span>算法入门 · 力扣简单算法 &amp; C++ 通识</span>
+    <span class="footer-mono">QUESTION 01 — 05 / ALGO</span>
+  </footer>
+</body>
+</html>
