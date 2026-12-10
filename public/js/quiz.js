@@ -2,10 +2,15 @@
 
 (() => {
   const QUIZ_SIZE = 5;
+  const QUIZ_TIME_LIMIT_SECONDS = 60;
   const RING_CIRCUMFERENCE = 2 * Math.PI * 52;
   const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
 
   class RequestError extends Error {}
+
+  let countdownTimerId = null;
+  let countdownDeadline = 0;
+  let lastRenderedSeconds = QUIZ_TIME_LIMIT_SECONDS;
 
   const state = {
     questions: [],
@@ -15,6 +20,7 @@
     score: 0,
     submitted: false,
     submitting: false,
+    timedOut: false,
   };
 
   const els = {
@@ -27,6 +33,8 @@
     quizProgress: document.getElementById('quizProgress'),
     progressFill: document.getElementById('progressFill'),
     answeredText: document.getElementById('answeredText'),
+    quizTimer: document.getElementById('quizTimer'),
+    timerValue: document.getElementById('timerValue'),
     answerCard: document.getElementById('answerCard'),
     questionCard: document.getElementById('questionCard'),
     questionTags: document.getElementById('questionTags'),
@@ -43,6 +51,7 @@
     resultView: document.getElementById('resultView'),
     resultTitle: document.getElementById('resultTitle'),
     resultMessage: document.getElementById('resultMessage'),
+    resultNotice: document.getElementById('resultNotice'),
     scoreRing: document.getElementById('scoreRing'),
     scoreValue: document.getElementById('scoreValue'),
     scoreProgress: document.getElementById('scoreProgress'),
@@ -120,6 +129,7 @@
   }
 
   function resetForNewRound() {
+    stopCountdown();
     state.questions = [];
     state.answers = [];
     state.currentIndex = 0;
@@ -127,6 +137,9 @@
     state.score = 0;
     state.submitted = false;
     state.submitting = false;
+    state.timedOut = false;
+    renderCountdown(QUIZ_TIME_LIMIT_SECONDS);
+    els.resultNotice.hidden = true;
 
     els.optionsList.replaceChildren();
     els.answerCard.replaceChildren();
@@ -162,6 +175,7 @@
 
       showView('quiz');
       renderQuestion({ focus: false });
+      startCountdown();
     } catch (error) {
       els.errorMessage.textContent = error instanceof RequestError
         ? error.message
@@ -308,6 +322,60 @@
     els.actionHint.classList.toggle('is-error', isError);
   }
 
+  function renderCountdown(seconds) {
+    const value = Math.max(0, seconds);
+    els.timerValue.textContent = String(value);
+    els.quizTimer.classList.toggle('is-urgent', value > 0 && value <= 10);
+    els.quizTimer.setAttribute('aria-label', `剩余时间 ${value} 秒`);
+  }
+
+  function stopCountdown() {
+    if (countdownTimerId !== null) {
+      window.clearInterval(countdownTimerId);
+      countdownTimerId = null;
+    }
+  }
+
+  function startCountdown(seconds = QUIZ_TIME_LIMIT_SECONDS) {
+    stopCountdown();
+    countdownDeadline = Date.now() + seconds * 1000;
+    lastRenderedSeconds = seconds;
+    renderCountdown(seconds);
+
+    countdownTimerId = window.setInterval(() => {
+      if (state.submitted) {
+        stopCountdown();
+        return;
+      }
+      if (state.submitting) return;
+
+      const remaining = Math.max(0, Math.ceil((countdownDeadline - Date.now()) / 1000));
+      if (remaining !== lastRenderedSeconds) {
+        lastRenderedSeconds = remaining;
+        renderCountdown(remaining);
+      }
+
+      if (remaining === 0) {
+        stopCountdown();
+        submitOnTimeout();
+      }
+    }, 200);
+  }
+
+  function submitOnTimeout() {
+    if (state.submitting || state.submitted || state.questions.length !== QUIZ_SIZE) return;
+
+    state.questions.forEach((question, index) => {
+      if (typeof state.answers[index] !== 'string') {
+        state.answers[index] = question.options[0];
+      }
+    });
+    state.timedOut = true;
+    updateProgress();
+    updateNavigation();
+    submitQuiz();
+  }
+
   function updateNavigation() {
     updateAnswerCard();
 
@@ -415,6 +483,7 @@
       state.score = calculatedScore;
       state.submitted = true;
       state.submitting = false;
+      stopCountdown();
 
       showView('result');
       renderResult();
@@ -594,6 +663,7 @@
 
     els.resultTitle.textContent = copy.title;
     els.resultMessage.textContent = copy.message;
+    els.resultNotice.hidden = !state.timedOut;
     els.scoreValue.textContent = String(score);
     els.scoreRing.setAttribute('aria-label', `本次得分 ${score} 分，共 ${total} 分`);
     els.correctStat.textContent = String(score);

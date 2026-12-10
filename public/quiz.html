@@ -84,6 +84,17 @@
           <span class="quiz-progress-fill" id="progressFill"></span>
         </div>
         <span class="answered-text" id="answeredText" aria-live="polite">已作答 0 / 5</span>
+        <span
+          class="quiz-timer"
+          id="quizTimer"
+          role="timer"
+          aria-live="off"
+          aria-label="剩余时间 60 秒"
+        >
+          <span class="quiz-timer-label">剩余</span>
+          <strong class="quiz-timer-value" id="timerValue">60</strong>
+          <span class="quiz-timer-unit">秒</span>
+        </span>
       </div>
 
       <nav class="answer-card" id="answerCard" aria-label="答题卡"></nav>
@@ -124,6 +135,7 @@
           <p class="eyebrow">QUIZ COMPLETE · KEEP THINKING</p>
           <h1 id="resultTitle" tabindex="-1">这一轮，收进记忆里了。</h1>
           <p class="result-message" id="resultMessage"></p>
+          <p class="result-notice" id="resultNotice" role="status" hidden>时间到，已自动交卷。未作答的题目记为未答。</p>
           <div class="result-actions">
             <button class="button button--primary" id="restartButton" type="button">
               再来一组

@@ -851,6 +851,57 @@ svg {
   white-space: nowrap;
 }
 
+.quiz-timer {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 104px;
+  justify-content: center;
+  padding: 6px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--blue-50);
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.quiz-timer-label {
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+
+.quiz-timer-value {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.quiz-timer-unit {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.quiz-timer.is-urgent {
+  border-color: var(--danger-line);
+  background: var(--danger-bg);
+  color: var(--danger);
+  animation: timer-pulse 1s ease-in-out infinite;
+}
+
+.quiz-timer.is-urgent .quiz-timer-label,
+.quiz-timer.is-urgent .quiz-timer-unit {
+  color: var(--danger);
+}
+
+@keyframes timer-pulse {
+  50% {
+    box-shadow: 0 0 0 5px rgba(190, 18, 60, 0.12);
+  }
+}
+
 .answer-card {
   display: flex;
   align-items: center;
@@ -1387,6 +1438,23 @@ svg {
   color: var(--muted);
   font-size: 14px;
   line-height: 1.9;
+}
+
+.result-notice {
+  max-width: 540px;
+  margin: 12px 0 0;
+  padding: 8px 12px;
+  border: 1px solid var(--danger-line);
+  border-radius: 12px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.result-notice[hidden] {
+  display: none;
 }
 
 .result-actions {
@@ -2072,6 +2140,16 @@ svg {
 
   .answered-text {
     font-size: 9px;
+  }
+
+  .quiz-timer {
+    min-width: 0;
+    gap: 3px;
+    padding: 5px 9px;
+  }
+
+  .quiz-timer-value {
+    font-size: 14px;
   }
 
   .question-card {
