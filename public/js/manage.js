@@ -247,6 +247,10 @@
       setStatus(els.genStatus, '请填写题目主题', true);
       return;
     }
+    if (!els.genModel.value.trim() || !els.reviewModel.value.trim()) {
+      setStatus(els.genStatus, '请先填写出题模型与审查模型（可点“获取模型列表”选取）', true);
+      return;
+    }
     const count = readCount();
     if (!count) {
       setStatus(els.genStatus, '出题数量需为 1~10 的整数', true);
@@ -264,7 +268,7 @@
 
     try {
       const genText = await chat(
-        els.genModel.value.trim() || 'deepseek-v4.1-flash',
+        els.genModel.value.trim(),
         GEN_SYSTEM,
         '题目主题：' + els.topic.value.trim() + '\n需要题目数量：' + count
       );
@@ -282,7 +286,7 @@
       setStatus(els.genStatus, '正在审查 ' + count + ' 道题…');
 
       const reviewText = await chat(
-        els.reviewModel.value.trim() || 'deepseek-v4.1-flash',
+        els.reviewModel.value.trim(),
         REVIEW_SYSTEM,
         JSON.stringify(generated)
       );
