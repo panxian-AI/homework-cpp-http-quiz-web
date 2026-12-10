@@ -27,6 +27,7 @@
     quizProgress: document.getElementById('quizProgress'),
     progressFill: document.getElementById('progressFill'),
     answeredText: document.getElementById('answeredText'),
+    answerCard: document.getElementById('answerCard'),
     questionCard: document.getElementById('questionCard'),
     questionTags: document.getElementById('questionTags'),
     questionTitle: document.getElementById('questionTitle'),
@@ -128,6 +129,7 @@
     state.submitting = false;
 
     els.optionsList.replaceChildren();
+    els.answerCard.replaceChildren();
     els.reviewList.replaceChildren();
     els.questionTags.replaceChildren();
     resetScoreRing();
@@ -156,6 +158,7 @@
 
       state.questions = payload.questions;
       state.answers = new Array(QUIZ_SIZE).fill(null);
+      buildAnswerCard();
 
       showView('quiz');
       renderQuestion({ focus: false });
@@ -266,12 +269,48 @@
     els.quizProgress.setAttribute('aria-valuenow', String(count));
   }
 
+  function buildAnswerCard() {
+    const fragment = document.createDocumentFragment();
+
+    state.questions.forEach((_, index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'answer-card-button';
+      button.dataset.index = String(index);
+      button.textContent = String(index + 1);
+      button.addEventListener('click', () => goToQuestion(index));
+      fragment.append(button);
+    });
+
+    els.answerCard.replaceChildren(fragment);
+  }
+
+  function updateAnswerCard() {
+    els.answerCard.querySelectorAll('.answer-card-button').forEach((button, index) => {
+      const answered = typeof state.answers[index] === 'string';
+      const current = index === state.currentIndex;
+
+      button.classList.toggle('is-answered', answered);
+      button.classList.toggle('is-current', current);
+      button.disabled = state.submitting || state.submitted;
+
+      if (current) {
+        button.setAttribute('aria-current', 'step');
+      } else {
+        button.removeAttribute('aria-current');
+      }
+      button.setAttribute('aria-label', `第 ${index + 1} 题，${answered ? '已作答' : '未作答'}`);
+    });
+  }
+
   function setHint(text, isError = false) {
     els.actionHint.textContent = text;
     els.actionHint.classList.toggle('is-error', isError);
   }
 
   function updateNavigation() {
+    updateAnswerCard();
+
     const isLast = state.currentIndex === state.questions.length - 1;
     const remaining = QUIZ_SIZE - answeredCount();
 
