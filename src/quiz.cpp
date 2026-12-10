@@ -25,7 +25,7 @@ std::mt19937_64 makeRandomEngine() {
 }
 
 std::vector<ServedQuestion> drawQuestions(std::mt19937_64& engine, std::size_t count) {
-    const std::vector<Question>& bank = questionBank();
+    const std::vector<Question> bank = allQuestions();
 
     if (count == 0 || count > bank.size()) {
         throw std::invalid_argument("抽题数量不合法。");
@@ -74,8 +74,9 @@ GradeReport gradeAnswers(const std::vector<SubmittedAnswer>& answers) {
         throw std::invalid_argument("请提交 5 道题的答案。");
     }
 
+    const std::vector<Question> bank = allQuestions();
     std::unordered_map<std::string, const Question*> byId;
-    for (const Question& question : questionBank()) {
+    for (const Question& question : bank) {
         byId.emplace(question.id, &question);
     }
 

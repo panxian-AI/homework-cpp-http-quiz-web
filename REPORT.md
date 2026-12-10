@@ -4,10 +4,12 @@
 - **作者姓名 / 学号**：潘子轩 / 20264047
 - **版本区分**：
   - **v1.0（原先版本）**：只有答题卡 — `feat-answer-card`
-  - **v2.0（现在版本）**：在 v1.0 基础上加整套倒计时 — `feat-countdown`
+  - **v2.0**：在 v1.0 基础上加整套倒计时 — `feat-countdown`
+  - **v3.0（现在版本）**：在 v2.0 基础上加 AI 出题工作台与题库扩充 — `feat-ai-question-bank`
 - **完成功能与分支**：
   1. 答题卡题号导航（第一梯队 ★☆☆☆☆）— `feat-answer-card`
   2. 整套倒计时（第二梯队 ★★★☆☆）— `feat-countdown`
+  3. AI 出题工作台 + 扩充题库（第二梯队 ★★★☆☆）— `feat-ai-question-bank`
 
 ---
 
@@ -102,3 +104,65 @@
 ### 4. 收获
 - **这次最难的一个点**：不是“怎么倒数”，而是“归零时怎么安全交卷”。现有 `submitQuiz()` 会拒绝带空答案的提交，直接调用等于没交；最后用“补齐空答案 + 复用现有交卷函数”解决，既没碰后端，也没破坏判分。
 - **重做一次我会怎么改**：一开始就按截止时间而不是自减计数来设计计时器，省掉后台节流的坑；把“交卷中/已交卷/重开”三种状态的停表时机写成明确检查项，再交给 AI 实现。
+
+---
+
+## v3.0｜功能三：AI 出题工作台 + 扩充题库（第二梯队 ★★★☆☆）
+
+### 1. 我做了什么？
+- **改动目标**：按第二梯队"扩充题库"任务，在 `src/questions.cpp` 里加 4 道自己的题（3 道力扣简单算法 + 1 道 C++ 通识），把内置题库从 15 扩到 19；同时按追加需求做一个 AI 出题工作台：填任意 OpenAI 兼容接口地址与 Key，可拉取模型列表，设置出题数量（1~10），出题模型生成题目后由审查模型二次校验，通过后入库，立即进入随机答题。
+- **关键约束**：用户明确要求"尽量减少框架改变、尽量模块化、主要改在题库"。所以答题页 `quiz.html` / `quiz.js` 一行没动，判分接口 `/api/submit` 也没动；新增能力全部落在题库模块、3 个题库管理接口和一个独立管理页。
+- **修改前后效果对比**（Gitee 图库直链在 GitHub 会被防盗链拦截，仓库内放同一张图的副本用于显示）：
+  - 改前截图（首页 15 题、无 AI 入口）：![功能三改前首页](docs/screenshots/ai-before.png)（[图库原图](https://gitee.com/vibrant-landscape/photo/raw/master/ai-before-20261210203037.png)）
+  - 改后截图（首页 19 题、有 AI 入口）：![功能三改后首页](docs/screenshots/ai-home.png)（[图库原图](https://gitee.com/vibrant-landscape/photo/raw/master/ai-home-20261210203037.png)）
+  - 改后截图（AI 出题工作台）：![功能三管理页](docs/screenshots/ai-manage.png)（[图库原图](https://gitee.com/vibrant-landscape/photo/raw/master/ai-manage-20261210203037.png)）
+
+### 2. AI 做了什么？我做了什么？
+- **我给 AI 的关键提示词**：
+  1. "按确认卡扩充题库：在 `questionBank()` 的 vector 末尾追加 4 道题，字段按 id/title/category/topic/difficulty/prompt/code/options/correctIndex/explanation 顺序写；`correctIndex` 按题库原始顺序，不要按打乱后的位置。"
+  2. "尽量减少框架改变、尽量模块化、主要改变在题库那里。把 AI 生成题当成'生产题库的工具'：生成后审查、持久化到题库文件，答题时和内置题走同一套抽题和判分；答题页和判分接口不要改。"
+  3. "出题数量可以自己设定：做成 1~10 的输入框，一次生成 N 道、一次审查 N 道、逐题入库，全程只走 2 次 AI 调用。"
+- **AI 改了哪些文件**：
+  - `src/questions.cpp`：新增 4 道固定题（`missing-number` / `valid-anagram` / `vector-size-capacity` / `range-for-loop`），内置题库 15→19；新增题库存储模块：最小 JSON 解析与序列化、`allQuestions()` 合并内置题与 AI 题、`addAiQuestion()` / `removeAiQuestion()` 带字段与 id 唯一性校验，数据落在 `data/ai-questions.json`。
+  - `src/questions.hpp`：声明 `allQuestions()`、`addAiQuestion()`、`removeAiQuestion()`、`parseQuestionJson()`。
+  - `src/quiz.cpp`：抽题与判分的数据源由 `questionBank()` 改成 `allQuestions()`（2 处），抽题洗牌与判分规则本身没动。
+  - `server.cpp`：`/api/quiz` 的 `bankSize` 改成合并题库数量；新增 `GET /api/questions`、`POST /api/questions`、`DELETE /api/questions?id=` 三个题库管理接口。
+  - `tests/quiz_tests.cpp`：题库数量断言 15→19；抽题来源断言改用合并题库；"超过题库"用例改成按题库实际大小 +1。
+  - `public/manage.html` + `public/js/manage.js`（新增）：独立 AI 出题工作台，含接口配置、模型列表、数量设定、出题、二次审查、批量入库、已入库题管理。
+  - `public/css/style.css`：新增管理页样式（独立 `.manage-` / `.field-` / `.preview-` / `.ai-` 前缀）与首页 AI 入口样式。
+  - `public/index.html`：首页加"AI 出题 · 扩充题库"入口，题库数量 15→19。
+  - `README.md`：功能列表、实现方式、接口文档、项目结构同步更新。
+- **我踩的坑 / 驳回的建议**：
+  - 判分链路必须先看清：`gradeAnswers()` 是按 id 从 `questionBank()` 查题的，AI 现场生成的题如果不在题库里，交卷会被判"提交的题目不存在"。所以定下"先入库再答题"的方案，而不是让 AI 题另走一套前端判分——后者会动到答题页和判分逻辑，违反"减少框架改变"。
+  - 驳回"浏览器直接把答案也算出来"的写法，坚持正确答案只由后端在判分时返回，管理页预览里标出的正确项只是给老师核对用，不参与成绩计算。
+  - `build.bat` 再次遇到服务占用 exe 的 `Permission denied`：先停后台服务再编译。
+  - 联调时发现 `/api/quiz` 的 `bankSize` 仍写死内置题库数量，AI 题入库后统计不变；改成读合并题库，抽题本身早就用的是合并题库。
+  - 管理页截图一度全白：DOM 和 CSS 都正常，原因是 `.ambient` 是 fixed、z-index 0，而 `.landing` / `.quiz-main` 都有 `position: relative; z-index: 1`，我新加的 `.manage-main` 漏了这两行，被固定背景层盖住。补上后正常显示。
+  - Key 安全：明确要求 Key 只留在浏览器内存，输入框 `type=password` 且默认空，JS 不写 localStorage，正式代码不写死 Key；测试用的 Key 只在命令行环境变量里内联传入，用完即弃，全盘扫描确认无任何文件包含它。
+
+### 3. 我怎么验证它是对的？
+- **用到的命令**：
+  - `build.bat`：编译服务端与测试程序，`All C++ quiz tests passed.`
+  - `node --check public/js/manage.js`：语法检查通过
+  - 本地接口脚本（未入库）：题库统计、入库、列表、连续抽题、判分、删除全链路
+  - 临时 jsdom 脚本（未入库）：模拟点击，覆盖模型列表、数量越界拒绝、批量生成、二次审查、3 张预览卡片、逐题入库、Key 不落 localStorage，14 项全过
+  - Edge 无头浏览器：真实页面加载后抓 DOM，确认管理页四个区块和数量输入框都渲染；截图存入图库
+  - 真实 API 端到端（用户授权，仅测试）：一次生成 3 题 + 一次审查 + 逐题入库，`bankSize` 19→22，抽到新题且判对，随后清理回 19
+  - 全盘密钥扫描：确认仓库与工作区无 Key
+- **测试步骤**：
+  1. `build.bat` 全过：内置题库 19 道、id 不重复、每题 4 个不重复选项、下标不越界。
+  2. `GET /api/quiz` 返回 `bankSize=19`；`GET /api/questions` 返回 `builtIn=19, aiCount=0`。
+  3. 入库一道测试题：统计变 20；连续 40 轮抽题能抽到新题，观测到 8 种选项顺序（打乱生效）。
+  4. 用新题正确选项交卷：判为正确，`correctAnswer` 与 `explanation` 正常回显；删除后统计回到 19。
+  5. 管理页把数量设为 0：拒绝并提示"1~10"，且不调用 AI 接口；设为 3：一次生成 3 题、一次审查、预览 3 张卡片、逐题入库 3 次。
+  6. 真实调用验证：生成 3 道题（正确数量）、审查通过、批量入库使 `bankSize=22`，清理后 `aiCount=0`。
+- **我能讲清的关键代码**：
+  - `questions.cpp` 的 `allQuestions()`：先拷贝内置题库，再把 `data/ai-questions.json` 里的题按 id 去重追加。抽题 `drawQuestions()` 和判分 `gradeAnswers()` 都查它，所以 AI 题和内置题完全等价，答题页不需要知道题从哪来。
+  - `addAiQuestion()` 的 `isValidQuestion()`：入库前校验必填字段、恰好 4 个互不重复选项、下标不越界，再对内置题和已入库题做 id 查重，拦住脏数据。
+  - `MiniJson` 类：只实现本项目需要的 JSON 子集（对象、数组、字符串转义含 `\uXXXX`、数字），代码内聚在题库模块，不引入第三方库，符合"框架少改"。
+  - `manage.js` 的 `generate()`：把"数量"写进出题提示词并校验返回数组长度等于设定值；审查一次返回整组修正结果，避免逐题两次调用导致成本与延迟翻倍。
+  - `manage.js` 的 `approve()`：逐题 `POST /api/questions`，任一题失败即停下并报出题名，成功后清空预览并刷新统计与列表。
+
+### 4. 收获
+- **这次最难的一个点**：不是 AI 调用本身，而是"AI 生成的题怎么进入现有判分链路"。答案是从题库这一层解决——把 AI 题持久化进题库文件，让抽题和判分统一查合并题库，而不是在答题页另起一套判分。这样既满足"AI 写题入库"，又保住了答题框架零改动。
+- **重做一次我会怎么改**：一开始就用"题库是唯一数据源"的视角画一遍数据流（内置题 → 合并题库 → 抽题 → 答题 → 判分），把 AI 出题定位成题库的上游生产者；另外新页面先核对页面级定位（`position/z-index`）再截图，避免这次"页面全白"的误判。

@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f9ff">
+  <meta name="description" content="AI 出题工作台：用 OpenAI 兼容接口生成题目，经二次审查后入库，扩充答题题库。">
+  <title>AI 出题工作台 · 算法研习室</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/manage.js" defer></script>
+</head>
+<body class="manage-page">
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <div class="ambient ambient--quiz" aria-hidden="true">
+    <span class="orb orb--one"></span>
+    <span class="orb orb--two"></span>
+    <span class="grid-field"></span>
+  </div>
+
+  <header class="site-header quiz-header">
+    <a class="brand" href="/" aria-label="算法研习室首页">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
+          <path d="M9.2 3.8c-2.2 0-3.2 1.2-3.2 3.2v2.1c0 1.6-.8 2.5-2.3 2.9 1.5.4 2.3 1.3 2.3 2.9V17c0 2 1 3.2 3.2 3.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path>
+          <path d="M14.8 3.8c2.2 0 3.2 1.2 3.2 3.2v2.1c0 1.6-.8 2.5-2.3 2.9-1.5.4 2.3 1.3 2.3 2.9V17c0 2 1 3.2 3.2 3.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path>
+          <path d="M12 9.4l.9 2.6 2.7.9-2.7.9-.9 2.6-.9-2.6-2.7-.9 2.7-.9.9-2.6z" fill="#bfdbfe"></path>
+        </svg>
+      </span>
+      <span class="brand-copy">
+        <strong>算法研习室</strong>
+        <small>ALGO ATELIER</small>
+      </span>
+    </a>
+    <a class="quiet-link" href="/">返回首页</a>
+  </header>
+
+  <main class="manage-main" id="main">
+    <div class="manage-heading">
+      <p class="eyebrow">QUESTION WORKSHOP</p>
+      <h1>AI 出题工作台</h1>
+      <p class="manage-lead">用 OpenAI 兼容接口生成题目，再由第二个模型审查，通过后入库，立即进入随机答题。</p>
+      <p class="manage-bank" id="bankSummary" aria-live="polite">题库统计加载中…</p>
+    </div>
+
+    <noscript>
+      <div class="noscript-note">出题工作台需要 JavaScript 才能调用接口，请启用后刷新。</div>
+    </noscript>
+
+    <section class="manage-card" aria-labelledby="configTitle">
+      <h2 id="configTitle">1 · 接口配置</h2>
+      <p class="manage-hint">密钥只保留在当前浏览器标签页内存里，不会写入题目、不会上传服务器、刷新即清空。</p>
+      <div class="manage-grid">
+        <label class="field">
+          <span class="field-label">接口地址</span>
+          <input class="field-input" id="apiBase" type="url" value="https://allgpt.xianyuw.cn/v1" spellcheck="false" autocomplete="off">
+        </label>
+        <label class="field">
+          <span class="field-label">API Key</span>
+          <input class="field-input" id="apiKey" type="password" placeholder="sk-..." spellcheck="false" autocomplete="off">
+        </label>
+        <label class="field">
+          <span class="field-label">出题模型</span>
+          <input class="field-input" id="genModel" type="text" value="deepseek-v4.1-flash" spellcheck="false" autocomplete="off" list="modelOptions">
+        </label>
+        <label class="field">
+          <span class="field-label">审查模型</span>
+          <input class="field-input" id="reviewModel" type="text" value="deepseek-v4.1-flash" spellcheck="false" autocomplete="off" list="modelOptions">
+          <datalist id="modelOptions"></datalist>
+        </label>
+      </div>
+      <div class="manage-actions">
+        <button class="button button--secondary" id="loadModels" type="button">获取模型列表</button>
+        <span class="manage-status" id="configStatus" aria-live="polite">填写 Key 后可拉取模型</span>
+      </div>
+    </section>
+
+    <section class="manage-card" aria-labelledby="generateTitle">
+      <h2 id="generateTitle">2 · 生成题目</h2>
+      <div class="manage-grid">
+        <label class="field field--wide">
+          <span class="field-label">题目主题</span>
+          <input class="field-input" id="topic" type="text" value="C++ STL 容器" placeholder="例如：数组双指针、引用与指针、位运算" autocomplete="off">
+        </label>
+        <label class="field">
+          <span class="field-label">出题数量（1~10）</span>
+          <input class="field-input" id="count" type="number" min="1" max="10" step="1" value="2">
+        </label>
+      </div>
+      <div class="manage-actions">
+        <button class="button button--primary" id="generate" type="button">生成并审查</button>
+        <span class="manage-status" id="genStatus" aria-live="polite">等待生成</span>
+      </div>
+      <ol class="stage-log" id="stageLog" aria-label="出题步骤"></ol>
+    </section>
+
+    <section class="manage-card" id="previewSection" aria-labelledby="previewTitle" hidden>
+      <h2 id="previewTitle">3 · 审查结果</h2>
+      <div class="review-banner" id="reviewBanner" aria-live="polite"></div>
+      <p class="review-reason" id="reviewReason"></p>
+      <div class="preview-list" id="previewList"></div>
+      <div class="manage-actions">
+        <button class="button button--primary" id="approve" type="button">确认全部入库</button>
+        <button class="button button--ghost" id="regenerate" type="button">重新生成</button>
+        <span class="manage-status" id="previewStatus" aria-live="polite"></span>
+      </div>
+    </section>
+
+    <section class="manage-card" aria-labelledby="listTitle">
+      <h2 id="listTitle">4 · 已入库 AI 题</h2>
+      <p class="manage-hint">这些题已并入题库，会随机出现在答题页，并走与内置题完全相同的判分和解析。</p>
+      <ul class="ai-list" id="aiList" aria-live="polite"></ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span>AI 出题 · 二次审查 · 入库复用同一判分链路</span>
+    <span class="footer-mono">QUESTION WORKSHOP / ALGO</span>
+  </footer>
+</body>
+</html>

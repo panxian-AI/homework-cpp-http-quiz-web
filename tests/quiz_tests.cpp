@@ -51,7 +51,7 @@ std::vector<SubmittedAnswer> correctAnswersFor(const std::vector<ServedQuestion>
 
 void testQuestionBank() {
     const std::vector<Question>& bank = questionBank();
-    check(bank.size() == 15, "题库应包含 15 道题");
+    check(bank.size() == 19, "内置题库应包含 19 道题");
     check(questionBank().size() == bank.size(), "题库应保持稳定");
 
     std::unordered_set<std::string> ids;
@@ -80,11 +80,15 @@ void testDrawQuestions() {
         for (const ServedQuestion& question : quiz) {
             check(ids.insert(question.id).second, "同一轮不能出现重复题目：" + question.id);
 
+            const std::vector<Question> sourceBank = allQuestions();
             const auto source = std::find_if(
-                questionBank().begin(),
-                questionBank().end(),
+                sourceBank.begin(),
+                sourceBank.end(),
                 [&](const Question& item) { return item.id == question.id; });
-            check(source != questionBank().end(), "抽到了不存在的题目：" + question.id);
+            check(source != sourceBank.end(), "抽到了不存在的题目：" + question.id);
+            if (source == sourceBank.end()) {
+                continue;
+            }
 
             std::vector<std::string> expectedOptions = source->options;
             std::vector<std::string> actualOptions = question.options;
@@ -98,7 +102,7 @@ void testDrawQuestions() {
         [&]() { drawQuestions(engine, 0); },
         "抽题数量为 0 时应被拒绝");
     checkThrowsInvalidArgument(
-        [&]() { drawQuestions(engine, 16); },
+        [&]() { drawQuestions(engine, allQuestions().size() + 1); },
         "抽题数量超过题库时应被拒绝");
 }
 

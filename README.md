@@ -1,17 +1,19 @@
 # 算法入门 · C++ 随机答题
 
-一个蓝白配色的轻量答题网站：从 15 道「力扣简单入门算法 + C++ 通识」单选题中随机抽取 5 道，答完后由 C++ 后端判分，并可以逐题回顾答案与解析。
+一个蓝白配色的轻量答题网站：从 19 道「力扣简单入门算法 + C++ 通识」单选题中随机抽取 5 道，答完后由 C++ 后端判分，并可以逐题回顾答案与解析。还提供 AI 出题工作台：用 OpenAI 兼容接口生成题目、二次审查后入库，入库题与内置题共用同一套抽题和判分链路。
 
 前端只用原生 HTML / CSS / JavaScript，负责点击选项、上一题 / 下一题、交卷和页面切换；后端是独立的 C++17 HTTP 服务，不依赖 Node.js、第三方框架或数据库。
 
 ## 功能
 
 - 首页包含「算法入门」大标题和「开始答题」跳转按钮。
-- 每轮从 15 道题中随机抽取 5 道不重复的题目，选项顺序也会随机打乱。
+- 每轮从 19 道题中随机抽取 5 道不重复的题目，选项顺序也会随机打乱。
 - 点击选项作答，可前后翻题修改答案。
 - 答题页提供 1~5 答题卡：点击题号直接跳题，当前题高亮，已作答题号标绿；交卷后按钮禁用，“再来一组”时自动重置。
 - 答题页有 60 秒倒计时（v2.0），最后 10 秒红色警示；归零自动交卷，未答的题按空白计入；手动交卷后停表，“再来一组”时重置。
 - 答完 5 题后交卷，后端判分并展示得分、答对 / 答错数和正确率。
+- AI 出题工作台（v3.0）：填写任意 OpenAI 兼容接口地址与 Key，可拉取模型列表；出题模型生成题目后由审查模型二次校验，通过后入库，立即进入随机答题。Key 只留在浏览器内存，不写入题目、不上传服务器。
+- AI 入库的题与内置题共用抽题、判分、解析展示，支持删除；题库数量实时反映在统计与抽取结果中。
 - 自动展示 5 道题的完整回顾：正确答案、自己的选择、逐题解析。
 - 支持「再来一组」和返回首页。
 - 桌面 / 手机响应式，保留蓝白视觉与基础交互动效。
@@ -25,6 +27,8 @@
 抽中题目后，再用 `std::shuffle` 打乱每道题的选项顺序。浏览器拿不到正确答案和答案下标。
 
 ### 判分：服务端校验
+
+题库分两层：`src/questions.cpp` 的 19 道内置题是编译期常量，测试与基线以它为准；`data/ai-questions.json` 保存 AI 入库的题，由题库模块读取并与内置题合并成 `allQuestions()`。抽题和判分都查合并题库，所以 AI 题与内置题完全等价。
 
 服务端接收 5 个 `id + selected`，用 `std::unordered_map` 查找题目，检查：
 
@@ -41,7 +45,9 @@
 
 - 提供 `public/` 下的静态页面资源；
 - `GET /api/quiz` 返回 JSON 题目；
-- `POST /api/submit` 使用 `application/x-www-form-urlencoded` 提交答案，避免为了简单项目引入 JSON 解析依赖；
+- `POST /api/submit` 使用 `application/x-www-form-urlencoded` 提交答案；
+- 题库管理：`GET /api/questions` 列出 AI 题与题库统计，`POST /api/questions` 入库一道题（JSON），`DELETE /api/questions?id=...` 移除；入库时复用题库模块的最小 JSON 解析，不引入第三方库；
+- AI 接口由浏览器直接调用 OpenAI 兼容端点，服务端不接触 Key；
 - 服务只监听 `127.0.0.1`，默认端口 `3000`。
 
 ## 运行
@@ -98,7 +104,7 @@ g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -finput-charset=UTF-8 -fexec-charset
 tests\quiz_tests.exe
 ```
 
-测试覆盖题库结构、随机抽取、选项集合、满分 / 零分和非法提交。
+测试覆盖题库结构（19 道内置题）、随机抽取、选项集合、满分 / 零分和非法提交。AI 出题工作台的交互与端到端流程另行用浏览器与接口脚本验证。
 
 ## 接口
 
@@ -107,7 +113,7 @@ tests\quiz_tests.exe
 ```json
 {
   "count": 5,
-  "bankSize": 15,
+  "bankSize": 19,
   "questions": [
     {
       "id": "two-sum",
@@ -149,6 +155,23 @@ id=two-sum&selected=%5B0%2C+1%5D&id=...&selected=...
 }
 ```
 
+### 题库管理接口（供 AI 出题工作台使用）
+
+`GET /api/questions` 返回题库统计和已入库的 AI 题：
+
+```json
+{
+  "bankSize": 19,
+  "builtIn": 19,
+  "aiCount": 0,
+  "questions": []
+}
+```
+
+`POST /api/questions` 请求体为一道题的 JSON（字段见 `Question` 结构，其中 `correctIndex` 按 `options` 原始顺序填写），入库成功后返回 `{"ok": true, "bankSize": 20}`。题库模块会校验字段完整性、4 个选项互不重复、下标不越界以及 id 不重复。
+
+`DELETE /api/questions?id=ai-xxx` 移除一道 AI 题，内置题不可删除。
+
 ## 项目结构
 
 ```text
@@ -156,7 +179,7 @@ id=two-sum&selected=%5B0%2C+1%5D&id=...&selected=...
 ├── server.cpp              # C++ HTTP 服务、静态文件、API
 ├── src/
 │   ├── questions.hpp
-│   ├── questions.cpp       # 15 道题库
+│   ├── questions.cpp       # 19 道内置题库 + AI 题合并 / 持久化
 │   ├── quiz.hpp
 │   └── quiz.cpp            # 堆抽题与服务端判分
 ├── tests/
@@ -164,9 +187,14 @@ id=two-sum&selected=%5B0%2C+1%5D&id=...&selected=...
 ├── public/
 │   ├── index.html          # 首页
 │   ├── quiz.html           # 答题 / 成绩 / 回顾
+│   ├── manage.html         # AI 出题工作台
 │   ├── css/style.css
-│   ├── js/quiz.js
+│   ├── js/
+│   │   ├── quiz.js
+│   │   └── manage.js       # 出题 / 审查 / 入库流程
 │   └── favicon.svg
+├── data/
+│   └── ai-questions.json   # AI 入库题（运行时生成，可为空数组）
 ├── build.bat
 ├── run.bat
 └── README.md

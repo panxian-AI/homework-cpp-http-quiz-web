@@ -1,5 +1,421 @@
 #include "questions.hpp"
 
+#include <algorithm>
+#include <cctype>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <unordered_set>
+#include <utility>
+
+namespace fs = std::filesystem;
+
+namespace {
+
+// AI 题库存储路径：程序工作目录下的 data/ai-questions.json。
+fs::path aiStorePath() {
+    return fs::current_path() / "data" / "ai-questions.json";
+}
+
+std::string jsonEscape(const std::string& value) {
+    std::ostringstream out;
+    static const char* hex = "0123456789abcdef";
+    for (unsigned char c : value) {
+        switch (c) {
+            case '"': out << "\\\""; break;
+            case '\\': out << "\\\\"; break;
+            case '\b': out << "\\b"; break;
+            case '\f': out << "\\f"; break;
+            case '\n': out << "\\n"; break;
+            case '\r': out << "\\r"; break;
+            case '\t': out << "\\t"; break;
+            default:
+                if (c < 0x20) {
+                    out << "\\u00" << hex[(c >> 4) & 0x0f] << hex[c & 0x0f];
+                } else {
+                    out << static_cast<char>(c);
+                }
+        }
+    }
+    return out.str();
+}
+
+void appendUtf8(std::string& out, std::uint32_t codePoint) {
+    if (codePoint <= 0x7f) {
+        out += static_cast<char>(codePoint);
+    } else if (codePoint <= 0x7ff) {
+        out += static_cast<char>(0xc0 | (codePoint >> 6));
+        out += static_cast<char>(0x80 | (codePoint & 0x3f));
+    } else if (codePoint <= 0xffff) {
+        out += static_cast<char>(0xe0 | (codePoint >> 12));
+        out += static_cast<char>(0x80 | ((codePoint >> 6) & 0x3f));
+        out += static_cast<char>(0x80 | (codePoint & 0x3f));
+    } else {
+        out += static_cast<char>(0xf0 | (codePoint >> 18));
+        out += static_cast<char>(0x80 | ((codePoint >> 12) & 0x3f));
+        out += static_cast<char>(0x80 | ((codePoint >> 6) & 0x3f));
+        out += static_cast<char>(0x80 | (codePoint & 0x3f));
+    }
+}
+
+// 只解析本项目 AI 题库所需的最小 JSON 子集：对象数组 + 字符串 / 数字 / 字符串数组。
+class MiniJson {
+public:
+    explicit MiniJson(const std::string& text) : text_(text) {}
+
+    Question parseOne() {
+        skipWhitespace();
+        return parseQuestion();
+    }
+
+    std::vector<Question> parseQuestions() {
+        skipWhitespace();
+        std::vector<Question> result;
+        if (!eat('[')) {
+            return result;
+        }
+        skipWhitespace();
+        if (eat(']')) {
+            return result;
+        }
+        while (true) {
+            result.push_back(parseQuestion());
+            skipWhitespace();
+            if (eat(']')) {
+                break;
+            }
+            if (!eat(',')) {
+                break;
+            }
+            skipWhitespace();
+        }
+        return result;
+    }
+
+private:
+    const std::string& text_;
+    std::size_t pos_ = 0;
+
+    void skipWhitespace() {
+        while (pos_ < text_.size() &&
+               std::isspace(static_cast<unsigned char>(text_[pos_]))) {
+            ++pos_;
+        }
+    }
+
+    bool eat(char c) {
+        skipWhitespace();
+        if (pos_ < text_.size() && text_[pos_] == c) {
+            ++pos_;
+            return true;
+        }
+        return false;
+    }
+
+    std::uint32_t parseHex4() {
+        std::uint32_t value = 0;
+        for (int i = 0; i < 4 && pos_ < text_.size(); ++i) {
+            char c = text_[pos_++];
+            value <<= 4;
+            if (c >= '0' && c <= '9') {
+                value += static_cast<std::uint32_t>(c - '0');
+            } else if (c >= 'a' && c <= 'f') {
+                value += static_cast<std::uint32_t>(c - 'a' + 10);
+            } else if (c >= 'A' && c <= 'F') {
+                value += static_cast<std::uint32_t>(c - 'A' + 10);
+            }
+        }
+        return value;
+    }
+
+    std::string parseString() {
+        std::string out;
+        if (!eat('"')) {
+            return out;
+        }
+        while (pos_ < text_.size()) {
+            char c = text_[pos_++];
+            if (c == '"') {
+                break;
+            }
+            if (c != '\\') {
+                out += c;
+                continue;
+            }
+            if (pos_ >= text_.size()) {
+                break;
+            }
+            char esc = text_[pos_++];
+            switch (esc) {
+                case '"': out += '"'; break;
+                case '\\': out += '\\'; break;
+                case '/': out += '/'; break;
+                case 'b': out += '\b'; break;
+                case 'f': out += '\f'; break;
+                case 'n': out += '\n'; break;
+                case 'r': out += '\r'; break;
+                case 't': out += '\t'; break;
+                case 'u': {
+                    std::uint32_t cp = parseHex4();
+                    if (cp >= 0xd800 && cp <= 0xdbff && pos_ + 1 < text_.size() &&
+                        text_[pos_] == '\\' && text_[pos_ + 1] == 'u') {
+                        pos_ += 2;
+                        std::uint32_t low = parseHex4();
+                        if (low >= 0xdc00 && low <= 0xdfff) {
+                            cp = 0x10000 + ((cp - 0xd800) << 10) + (low - 0xdc00);
+                        }
+                    }
+                    appendUtf8(out, cp);
+                    break;
+                }
+                default: out += esc; break;
+            }
+        }
+        return out;
+    }
+
+    long long parseNumber() {
+        skipWhitespace();
+        long long value = 0;
+        bool negative = false;
+        if (pos_ < text_.size() && (text_[pos_] == '-' || text_[pos_] == '+')) {
+            negative = text_[pos_] == '-';
+            ++pos_;
+        }
+        while (pos_ < text_.size() && std::isdigit(static_cast<unsigned char>(text_[pos_]))) {
+            value = value * 10 + (text_[pos_] - '0');
+            ++pos_;
+        }
+        return negative ? -value : value;
+    }
+
+    void skipValue() {
+        skipWhitespace();
+        if (pos_ >= text_.size()) {
+            return;
+        }
+        char c = text_[pos_];
+        if (c == '"') {
+            parseString();
+        } else if (c == '{' || c == '[') {
+            char open = c;
+            char close = open == '{' ? '}' : ']';
+            ++pos_;
+            int depth = 1;
+            while (pos_ < text_.size() && depth > 0) {
+                char ch = text_[pos_++];
+                if (ch == '"') {
+                    --pos_;
+                    parseString();
+                } else if (ch == open) {
+                    ++depth;
+                } else if (ch == close) {
+                    --depth;
+                }
+            }
+        } else {
+            while (pos_ < text_.size() && text_[pos_] != ',' &&
+                   text_[pos_] != '}' && text_[pos_] != ']') {
+                ++pos_;
+            }
+        }
+    }
+
+    Question parseQuestion() {
+        Question q;
+        if (!eat('{')) {
+            return q;
+        }
+        skipWhitespace();
+        if (eat('}')) {
+            return q;
+        }
+        while (true) {
+            std::string key = parseString();
+            eat(':');
+            if (key == "options") {
+                skipWhitespace();
+                if (eat('[')) {
+                    skipWhitespace();
+                    if (!eat(']')) {
+                        while (true) {
+                            q.options.push_back(parseString());
+                            skipWhitespace();
+                            if (eat(']')) {
+                                break;
+                            }
+                            eat(',');
+                            skipWhitespace();
+                        }
+                    }
+                }
+            } else if (key == "correctIndex") {
+                long long value = parseNumber();
+                q.correctIndex = value < 0 ? 0 : static_cast<std::size_t>(value);
+            } else if (key == "id") {
+                q.id = parseString();
+            } else if (key == "title") {
+                q.title = parseString();
+            } else if (key == "category") {
+                q.category = parseString();
+            } else if (key == "topic") {
+                q.topic = parseString();
+            } else if (key == "difficulty") {
+                q.difficulty = parseString();
+            } else if (key == "prompt") {
+                q.prompt = parseString();
+            } else if (key == "code") {
+                q.code = parseString();
+            } else if (key == "explanation") {
+                q.explanation = parseString();
+            } else {
+                skipValue();
+            }
+            skipWhitespace();
+            if (eat('}')) {
+                break;
+            }
+            eat(',');
+            skipWhitespace();
+        }
+        return q;
+    }
+};
+
+std::vector<Question> loadAiQuestions() {
+    std::ifstream input(aiStorePath(), std::ios::binary);
+    if (!input) {
+        return {};
+    }
+    std::ostringstream buffer;
+    buffer << input.rdbuf();
+    const std::string text = buffer.str();
+    if (text.empty()) {
+        return {};
+    }
+    try {
+        return MiniJson(text).parseQuestions();
+    } catch (...) {
+        return {};
+    }
+}
+
+bool saveAiQuestions(const std::vector<Question>& questions) {
+    const fs::path path = aiStorePath();
+    std::error_code error;
+    fs::create_directories(path.parent_path(), error);
+    if (error) {
+        return false;
+    }
+    std::ofstream output(path, std::ios::binary | std::ios::trunc);
+    if (!output) {
+        return false;
+    }
+    output << "[\n";
+    for (std::size_t i = 0; i < questions.size(); ++i) {
+        const Question& q = questions[i];
+        output << "  {\"id\":\"" << jsonEscape(q.id)
+               << "\",\"title\":\"" << jsonEscape(q.title)
+               << "\",\"category\":\"" << jsonEscape(q.category)
+               << "\",\"topic\":\"" << jsonEscape(q.topic)
+               << "\",\"difficulty\":\"" << jsonEscape(q.difficulty)
+               << "\",\"prompt\":\"" << jsonEscape(q.prompt)
+               << "\",\"code\":\"" << jsonEscape(q.code)
+               << "\",\"options\":[";
+        for (std::size_t j = 0; j < q.options.size(); ++j) {
+            if (j != 0) {
+                output << ',';
+            }
+            output << '"' << jsonEscape(q.options[j]) << '"';
+        }
+        output << "],\"correctIndex\":" << q.correctIndex
+               << ",\"explanation\":\"" << jsonEscape(q.explanation) << "\"}";
+        output << (i + 1 == questions.size() ? "\n" : ",\n");
+    }
+    output << "]\n";
+    return static_cast<bool>(output);
+}
+
+bool isValidQuestion(const Question& q) {
+    if (q.id.empty() || q.title.empty() || q.prompt.empty() || q.explanation.empty()) {
+        return false;
+    }
+    if (q.options.size() != 4 || q.correctIndex >= q.options.size()) {
+        return false;
+    }
+    std::unordered_set<std::string> seen;
+    for (const std::string& option : q.options) {
+        if (option.empty() || !seen.insert(option).second) {
+            return false;
+        }
+    }
+    return true;
+}
+
+}  // namespace
+
+std::vector<Question> allQuestions() {
+    std::vector<Question> result = questionBank();
+    const std::vector<Question> ai = loadAiQuestions();
+
+    std::unordered_set<std::string> ids;
+    for (const Question& q : result) {
+        ids.insert(q.id);
+    }
+    for (const Question& q : ai) {
+        if (ids.insert(q.id).second) {
+            result.push_back(q);
+        }
+    }
+    return result;
+}
+
+bool addAiQuestion(const Question& question) {
+    if (!isValidQuestion(question)) {
+        return false;
+    }
+    std::vector<Question> stored = loadAiQuestions();
+    for (const Question& q : questionBank()) {
+        if (q.id == question.id) {
+            return false;
+        }
+    }
+    for (const Question& q : stored) {
+        if (q.id == question.id) {
+            return false;
+        }
+    }
+    stored.push_back(question);
+    return saveAiQuestions(stored);
+}
+
+bool parseQuestionJson(const std::string& text, Question& question) {
+    try {
+        Question parsed = MiniJson(text).parseOne();
+        if (parsed.id.empty() || parsed.options.empty()) {
+            return false;
+        }
+        question = std::move(parsed);
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+bool removeAiQuestion(const std::string& id) {
+    std::vector<Question> stored = loadAiQuestions();
+    const auto before = stored.size();
+    stored.erase(
+        std::remove_if(stored.begin(), stored.end(),
+                       [&id](const Question& q) { return q.id == id; }),
+        stored.end());
+    if (stored.size() == before) {
+        return false;
+    }
+    return saveAiQuestions(stored);
+}
+
 const std::vector<Question>& questionBank() {
     static const std::vector<Question> questions = {
         {
@@ -181,6 +597,54 @@ const std::vector<Question>& questionBank() {
             {"<algorithm>", "<vector>", "<string>", "<numeric>"},
             0,
             "std::sort 定义在 <algorithm> 中；对 vector 使用它时，同时还需要包含 <vector>。它通常以快速排序等混合算法实现，平均复杂度为 O(n log n)。",
+        },
+        {
+            "missing-number",
+            "缺失的数字",
+            "算法基础",
+            "数组 / 异或",
+            "简单",
+            "数组 nums = {0, 1, 2, 3, 5} 本应包含 0 到 5 的所有整数，但缺失了一个。下面程序用异或找出缺失值，输出是？",
+            "#include <iostream>\nusing namespace std;\n\nint main() {\n    int nums[] = {0, 1, 2, 3, 5};\n    int missing = 5;  // 先与下标 0..5 异或\n    for (int i = 0; i < 5; ++i) {\n        missing ^= i ^ nums[i];\n    }\n    cout << missing << endl;\n    return 0;\n}",
+            {"3", "4", "5", "6"},
+            1,
+            "把 0..5 全部异或，再异或数组里出现的 5 个数，成对的数字抵消为 0，剩下就是缺失的 4。异或满足 a^a=0 且 a^0=a，不需要额外空间。",
+        },
+        {
+            "valid-anagram",
+            "有效的字母异位词",
+            "算法基础",
+            "字符串 / 哈希表",
+            "简单",
+            "判断两个字符串 s 与 t 是否互为字母异位词（字母相同、顺序可不同）。关于下面实现，说法正确的是？",
+            "#include <string>\n#include <algorithm>\nusing namespace std;\n\nbool isAnagram(string s, string t) {\n    if (s.size() != t.size()) return false;\n    sort(s.begin(), s.end());\n    sort(t.begin(), t.end());\n    return s == t;\n}",
+            {"排序后比较需要 O(n log n) 时间", "该方法只能处理小写字母", "长度相同就一定是异位词", "排序会修改原字符串 s 和 t 的内容"},
+            0,
+            "先判长度、再各自排序后比较，时间复杂度主要来自 sort，为 O(n log n)。参数按值传递，函数内的排序不会影响调用方的原字符串；长度相同但字母不同也不能算异位词。",
+        },
+        {
+            "vector-size-capacity",
+            "size 与 capacity",
+            "C++ 通识",
+            "STL / vector",
+            "简单",
+            "关于 std::vector 的 size() 与 capacity()，下列说法正确的是？",
+            "vector<int> v;\nv.reserve(10);\n// 此时 v.size() 与 v.capacity() 分别是？",
+            {"size 为 10，capacity 为 10", "size 为 0，capacity 至少为 10", "size 为 0，capacity 一定为 0", "reserve 会改变已存在元素的个数"},
+            1,
+            "reserve(10) 只预留至少能容纳 10 个元素的空间，不改变元素个数，所以 size() 仍是 0，而 capacity() 至少为 10（具体实现可能更大）。",
+        },
+        {
+            "range-for-loop",
+            "范围 for 循环",
+            "C++ 通识",
+            "C++11",
+            "入门",
+            "关于 C++11 的范围 for 循环 `for (int x : v)`，下列说法正确的是？",
+            "for (int x : v) {\n    x *= 2;\n}",
+            {"循环体内修改 x 会改变 v 中对应元素", "x 是元素副本，修改 x 不会改变 v 中的元素", "范围 for 只能用于数组，不能用于 vector", "循环次数由 x 的类型决定"},
+            1,
+            "`for (int x : v)` 中的 x 是按值复制的局部变量，修改它不会影响 v。若要修改原元素，需写成引用 `for (int& x : v)`。范围 for 可用于任何提供 begin/end 的容器。",
         },
     };
 

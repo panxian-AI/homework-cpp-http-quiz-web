@@ -9,6 +9,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -486,7 +487,7 @@ std::string buildQuizJson() {
     const std::vector<ServedQuestion> quiz = drawQuestions();
     std::ostringstream json;
     json << "{\"count\":" << quiz.size()
-         << ",\"bankSize\":" << questionBank().size()
+         << ",\"bankSize\":" << allQuestions().size()
          << ",\"questions\":[";
 
     for (std::size_t index = 0; index < quiz.size(); ++index) {
@@ -514,6 +515,45 @@ std::string buildQuizJson() {
         json << "]}";
     }
 
+    json << "]}";
+    return json.str();
+}
+
+std::string buildAiQuestionsJson() {
+    const std::vector<Question> bank = allQuestions();
+    std::unordered_set<std::string> builtInIds;
+    for (const Question& q : questionBank()) {
+        builtInIds.insert(q.id);
+    }
+    std::ostringstream json;
+    json << "{\"bankSize\":" << bank.size() << ",\"builtIn\":" << questionBank().size()
+         << ",\"aiCount\":" << (bank.size() - builtInIds.size()) << ",\"questions\":[";
+    bool first = true;
+    for (const Question& q : bank) {
+        if (builtInIds.count(q.id) != 0) {
+            continue;
+        }
+        if (!first) {
+            json << ',';
+        }
+        first = false;
+        json << "{\"id\":\"" << jsonEscape(q.id)
+             << "\",\"title\":\"" << jsonEscape(q.title)
+             << "\",\"category\":\"" << jsonEscape(q.category)
+             << "\",\"topic\":\"" << jsonEscape(q.topic)
+             << "\",\"difficulty\":\"" << jsonEscape(q.difficulty)
+             << "\",\"prompt\":\"" << jsonEscape(q.prompt)
+             << "\",\"code\":\"" << jsonEscape(q.code)
+             << "\",\"options\":[";
+        for (std::size_t j = 0; j < q.options.size(); ++j) {
+            if (j != 0) {
+                json << ',';
+            }
+            json << '"' << jsonEscape(q.options[j]) << '"';
+        }
+        json << "],\"correctIndex\":" << q.correctIndex
+             << ",\"explanation\":\"" << jsonEscape(q.explanation) << "\"}";
+    }
     json << "]}";
     return json.str();
 }
@@ -596,6 +636,46 @@ HttpResponse handleRequest(const HttpRequest& request) {
             return jsonError(405, "请求方法不被允许。");
         }
         return HttpResponse{200, "application/json; charset=utf-8", buildQuizJson()};
+    }
+
+    if (path == "/api/questions") {
+        if (request.method == "GET") {
+            return HttpResponse{200, "application/json; charset=utf-8", buildAiQuestionsJson()};
+        }
+        if (request.method == "POST") {
+            Question question;
+            if (!parseQuestionJson(request.body, question)) {
+                return jsonError(400, "题目 JSON 格式不正确。");
+            }
+            if (!addAiQuestion(question)) {
+                return jsonError(400, "题目未通过校验，或 id 与已有题目重复。");
+            }
+            return HttpResponse{
+                200,
+                "application/json; charset=utf-8",
+                "{\"ok\":true,\"bankSize\":" +
+                    std::to_string(allQuestions().size()) + "}",
+            };
+        }
+        if (request.method == "DELETE") {
+            const std::size_t queryStart = request.target.find('?');
+            std::string id;
+            if (queryStart != std::string::npos) {
+                const std::string query = request.target.substr(queryStart + 1);
+                const std::size_t eq = query.find('=');
+                if (query.rfind("id=", 0) == 0 && eq != std::string::npos) {
+                    id = urlDecode(query.substr(eq + 1), true);
+                }
+            }
+            if (id.empty()) {
+                return jsonError(400, "缺少题目 id。");
+            }
+            if (!removeAiQuestion(id)) {
+                return jsonError(404, "没有找到该题，或该题不是 AI 入库题。");
+            }
+            return HttpResponse{200, "application/json; charset=utf-8", "{\"ok\":true}"};
+        }
+        return jsonError(405, "请求方法不被允许。");
     }
 
     if (path == "/api/submit") {
