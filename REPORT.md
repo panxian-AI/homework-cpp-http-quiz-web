@@ -6,9 +6,9 @@
 
 ### 1. 我做了什么？
 - **改动目标**：在答题页加答题卡（1~5 题号导航，点题号跳转，答过的题号标绿）。属于第一梯队任务，只动 `public/` 下的三个文件，不改后端与判分规则。
-- **修改前后效果对比**：
-  - 改前截图：![改前答题页](https://gitee.com/vibrant-landscape/photo/raw/master/answer-card-before-20261210193236.png)
-  - 改后截图：![改后答题页（答题卡）](https://gitee.com/vibrant-landscape/photo/raw/master/answer-card-after-20261210193236.png)
+- **修改前后效果对比**（Gitee 图库直链被 GitHub 防盗链拦截，故在仓库内放同一张图的副本用于显示）：
+  - 改前截图：![改前答题页](docs/screenshots/before.png)（[图库原图](https://gitee.com/vibrant-landscape/photo/raw/master/answer-card-before-20261210193236.png)）
+  - 改后截图：![改后答题页（答题卡）](docs/screenshots/after.png)（[图库原图](https://gitee.com/vibrant-landscape/photo/raw/master/answer-card-after-20261210193236.png)）
 
 ### 2. AI 做了什么？我做了什么？
 - **我给 AI 的关键提示词**：
